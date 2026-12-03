@@ -4,11 +4,15 @@ package ghsetup.areas
 object Areas {
     fun all(): List<Area> = listOf(
         OrgSettingsArea(),
+        SecretsArea.org(),
+        VariablesArea.org(),
         BranchesArea(),
         RepoSettingsArea(),
         BranchProtectionArea(),
         LabelsArea(),
         ActionsArea(),
+        SecretsArea.repo(),
+        VariablesArea.repo(),
         SecurityArea(),
     )
 }
