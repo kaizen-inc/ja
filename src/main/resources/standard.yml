@@ -1,0 +1,31 @@
+# The kaizen-inc GitHub standard, built into ghsetup.
+# Refined from `ghsetup import`; change it by PR to this repo and release a new ghsetup version.
+# A repo deviates only through its own .github/ghsetup.yml, written by `ghsetup except`.
+#
+# Merge order for a repo: repo -> orgs.<org>.repo_defaults -> profiles.<profile> -> .github/ghsetup.yml
+# An area key that is absent is not managed.
+
+repo:
+  branches: [develop, stable]
+  settings:
+    default_branch: develop
+
+profiles:
+  # kaizen apps (matches the app-ci owner's checklist)
+  app:
+    branches: [develop, testing, stable]
+    branch_protection:
+      develop:
+        required_status_checks: [verify]
+        strict: false
+        required_approving_review_count: null
+    secrets:
+      - name: PROMOTE_TOKEN
+
+orgs:
+  kaizen-inc:
+    exclude: []
+  autosar-factory:
+    exclude: []
+  auto-trading-platform:
+    exclude: []
