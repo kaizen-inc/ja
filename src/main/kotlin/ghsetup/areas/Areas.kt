@@ -6,6 +6,7 @@ object Areas {
         OrgSettingsArea(),
         BranchesArea(),
         RepoSettingsArea(),
+        BranchProtectionArea(),
         LabelsArea(),
     )
 }
