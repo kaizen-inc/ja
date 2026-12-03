@@ -23,7 +23,10 @@ data class RepoInfo(
     val fullName get() = "$org/$name"
 }
 
-data class AreaContext(val gh: GhClient, val org: OrgInfo, val repo: RepoInfo?) {
+/** [targetDefaultBranch]: the default branch the standard sets for this repo (it may not exist yet at plan time). */
+data class AreaContext(val gh: GhClient, val org: OrgInfo, val repo: RepoInfo?, val targetDefaultBranch: String? = null) {
+    /** The default branch once the standard is applied. */
+    val defaultBranchAfter: String? get() = targetDefaultBranch ?: repo?.defaultBranch
     val target: Target get() = Target(org.login, repo?.name)
     /** The repo, for repo-scope areas. */
     val r: RepoInfo get() = repo ?: error("repo-scope area called without a repo")
@@ -34,6 +37,8 @@ interface Area {
     val key: String
     val scope: Scope
     val requiredScopes: Set<String> get() = emptySet()
+    /** True when [apply] must get all of a repo's changes at once (e.g. one PR); otherwise the engine applies one change at a time. */
+    val applyAsBatch: Boolean get() = false
     fun unsupportedReason(ctx: AreaContext): String? = null
     fun read(ctx: AreaContext): JsonNode
     fun diff(ctx: AreaContext, desired: Any?, live: JsonNode, opts: DiffOptions): List<Change>

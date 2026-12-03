@@ -27,9 +27,10 @@ object Discovery {
     fun toRepoInfo(gh: GhClient, org: String, n: JsonNode): RepoInfo {
         val name = n.path("name").asText()
         val defaultBranch = n.path("default_branch").takeIf { it.isTextual }?.asText()
-        // `size` is in KB and can be 0 for tiny repos, so confirm emptiness with a branch listing.
+        // `size` is in KB and can be 0 for tiny repos, so confirm emptiness with a branch listing. If that read
+        // fails, assume not empty: "empty" allows direct writes to the default branch.
         val empty = n.path("size").asInt(0) == 0 &&
-            (gh.getOrNull("repos/$org/$name/branches?per_page=1")?.let { it.isArray && it.size() == 0 } ?: true)
+            (gh.getOrNull("repos/$org/$name/branches?per_page=1")?.let { it.isArray && it.size() == 0 } ?: false)
         return RepoInfo(org, name, n.path("private").asBoolean(), n.path("archived").asBoolean(), defaultBranch, empty,
             n.path("node_id").asText())
     }

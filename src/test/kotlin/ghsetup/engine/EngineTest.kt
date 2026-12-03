@@ -27,14 +27,19 @@ class FakeArea(
     override val requiredScopes: Set<String> = emptySet(),
     private val failFor: String? = null,
     private val readError: Exception? = null,
+    private val diffError: RuntimeException? = null,
+    val seen: MutableList<AreaContext> = mutableListOf(),
     private val order: MutableList<String> = mutableListOf(),
 ) : Area {
     override val scope = Scope.REPO
     var reads = 0
     override fun unsupportedReason(ctx: AreaContext) = unsupported
     override fun read(ctx: AreaContext): JsonNode { reads++; readError?.let { throw it }; return json("{}") }
-    override fun diff(ctx: AreaContext, desired: Any?, live: JsonNode, opts: DiffOptions) =
-        listOf(Change(ctx.target, key, ChangeKind.UPDATE, "x", null, desired))
+    override fun diff(ctx: AreaContext, desired: Any?, live: JsonNode, opts: DiffOptions): List<Change> {
+        seen += ctx
+        if (diffError != null && ctx.target.repo == "api") throw diffError
+        return listOf(Change(ctx.target, key, ChangeKind.UPDATE, "x", null, desired))
+    }
     override fun apply(ctx: AreaContext, changes: List<Change>): List<ApplyResult> {
         order += "$key:${ctx.target}"
         if (ctx.target.repo == failFor) throw IllegalStateException("boom")
@@ -134,6 +139,40 @@ class EngineTest {
         val g = gh()
         Engine(g.client, std, listOf(FakeArea())).plan(Filter(repo = "api"))
         assertTrue(g.callsTo("PAGED orgs/acme/repos?type=all&per_page=100").isEmpty())
+    }
+
+    @Test fun `API failure reading one repo's exceptions skips only that repo`() {
+        val g = gh().fail("PAGED repos/acme/api/pulls?state=open&head=acme:ghsetup/exceptions&per_page=100", 502, "Bad Gateway")
+        val p = Engine(g.client, std, listOf(FakeArea())).plan()
+        assertTrue(p.skipped.any { it.target.repo == "api" && it.reason.startsWith("read failed") }, p.skipped.toString())
+        assertTrue(p.changes.any { it.target.repo == "web" })
+    }
+
+    @Test fun `wrong-typed config crashing an area skips only that repo`() {
+        val p = Engine(gh().client, std, listOf(FakeArea(diffError = ClassCastException("Integer cannot be cast to String")))).plan()
+        assertTrue(p.skipped.any { it.target.repo == "api" && it.reason.startsWith("config error") }, p.skipped.toString())
+        assertTrue(p.changes.any { it.target.repo == "web" })
+    }
+
+    @Test fun `sign-in is checked before any read even when no area needs scopes`() {
+        val g = gh().fail("SCOPES", 401, "Bad credentials")
+        assertFailsWith<GhApiException> { Engine(g.client, std, listOf(FakeArea())).plan() }
+        assertTrue(g.executor.calls.all { it.cmd.contains("--include") })
+    }
+
+    @Test fun `context carries the default branch the standard sets`() {
+        val std2 = StandardLoader.parse("repo: {settings: {default_branch: develop}}\norgs: {acme: {}}", "t")
+        val a = FakeArea()
+        Engine(gh().client, std2, listOf(a)).plan(Filter(repo = "api"))
+        assertEquals("develop", a.seen.single().targetDefaultBranch)
+    }
+
+    @Test fun `size 0 repo whose branch listing fails is not treated as empty`() {
+        val g = FakeGh()
+        val info = Discovery.toRepoInfo(g.client, "acme", json("""{"name":"x","size":0,"default_branch":"main","node_id":"N"}"""))
+        assertEquals(false, info.empty)
+        val g2 = FakeGh().get("repos/acme/x/branches?per_page=1", "[]")
+        assertEquals(true, Discovery.toRepoInfo(g2.client, "acme", json("""{"name":"x","size":0,"default_branch":"main","node_id":"N"}""")).empty)
     }
 
     @Test fun `repo filter for a missing repo is skipped`() {

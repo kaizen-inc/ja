@@ -15,6 +15,7 @@ import java.security.MessageDigest
 class FilesArea(private val templates: (String) -> String? = ::classpathTemplate) : Area {
     override val key = "files"
     override val scope = Scope.REPO
+    override val applyAsBatch = true
 
     companion object {
         const val BRANCH = "ghsetup/standard-files"
@@ -38,16 +39,18 @@ class FilesArea(private val templates: (String) -> String? = ::classpathTemplate
             return md.digest().joinToString("") { "%02x".format(it) }
         }
 
-        fun vars(repo: RepoInfo, extra: Map<*, *>?): Map<String, String> =
-            mapOf("org" to repo.org, "repo" to repo.name, "default_branch" to (repo.defaultBranch ?: "develop")) +
+        fun vars(repo: RepoInfo, extra: Map<*, *>?, defaultBranch: String? = repo.defaultBranch): Map<String, String> =
+            mapOf("org" to repo.org, "repo" to repo.name, "default_branch" to (defaultBranch ?: "develop")) +
                 (extra ?: emptyMap<String, String>()).entries.associate { it.key.toString() to it.value.toString() }
 
         /** Renders every configured file for [repo]: path → content. */
-        fun renderAll(desired: Any?, repo: RepoInfo, templates: (String) -> String? = ::classpathTemplate): Map<String, String> =
+        fun renderAll(
+            desired: Any?, repo: RepoInfo, templates: (String) -> String? = ::classpathTemplate, defaultBranch: String? = repo.defaultBranch,
+        ): Map<String, String> =
             asList(desired, "files").map { asMap(it, "files item") }.associate { f ->
                 val path = f["path"]?.toString() ?: throw ConfigException("files: every item needs a path")
                 val template = f["template"]?.toString() ?: throw ConfigException("files: '$path' needs a template")
-                path to renderTemplate(template, vars(repo, f["vars"] as Map<*, *>?), templates)
+                path to renderTemplate(template, vars(repo, f["vars"] as? Map<*, *>, defaultBranch), templates)
             }
     }
 
@@ -68,7 +71,7 @@ class FilesArea(private val templates: (String) -> String? = ::classpathTemplate
     }
 
     override fun diff(ctx: AreaContext, desired: Any?, live: JsonNode, opts: DiffOptions): List<Change> {
-        val rendered = renderAll(desired, ctx.r, templates)
+        val rendered = renderAll(desired, ctx.r, templates, ctx.defaultBranchAfter)
         val pr = live.path("pr").takeIf { it.isInt }?.asInt()
         return rendered.mapNotNull { (path, content) ->
             val sha = blobSha(content)

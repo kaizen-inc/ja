@@ -21,7 +21,9 @@ object RepoFileWriter {
             }
             return WriteOutcome(null, null, direct = true)
         }
-        val base = repo.defaultBranch ?: error("$r has no default branch")
+        // Re-read: an earlier step of the same apply may have changed the default branch.
+        val base = gh.getOrNull("repos/$r")?.path("default_branch")?.takeIf { it.isTextual }?.asText()
+            ?: repo.defaultBranch ?: error("$r has no default branch")
         val openPr = gh.restPaged("repos/$r/pulls?state=open&head=${repo.org}:$branch&per_page=100").firstOrNull()
         if (openPr == null) {
             val head = gh.rest("GET", "repos/$r/git/ref/heads/$base").path("object").path("sha").asText()

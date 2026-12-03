@@ -1,5 +1,6 @@
 package ghsetup
 
+import ghsetup.gh.GhApiException
 import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.PrintHelpMessage
@@ -61,6 +62,17 @@ fun buildCli() = Ghsetup().subcommands(
     AuthCommand(), PlanCommand(), ApplyCommand(), VerifyCommand(), ghsetup.cli.ImportCommand(), ghsetup.cli.ExceptCommand(), ghsetup.cli.CreateCommand(),
 )
 
+private fun signInProblem(e: GhApiException) =
+    e.status == 401 || e.message.orEmpty().let { "auth login" in it || "not logged" in it.lowercase() }
+
+/** Exit code for an error that escaped a command (see the design's exit-code table). */
+fun exitCodeFor(e: Throwable): Int = when (e) {
+    is ScopeException -> 3
+    is GhApiException -> if (signInProblem(e)) 3 else 1
+    is ConfigException, is GhNotFoundException, is GitException -> 2
+    else -> 1
+}
+
 /** Runs the CLI and returns the exit code (see the design's exit-code table). */
 fun runCli(args: Array<String>): Int {
     val cli = buildCli()
@@ -80,6 +92,10 @@ fun runCli(args: Array<String>): Int {
         System.err.println("ghsetup: ${e.message}"); 2
     } catch (e: GitException) {
         System.err.println("ghsetup: ${e.message}"); 2
+    } catch (e: GhApiException) {
+        System.err.println("ghsetup: GitHub said: ${e.message}")
+        if (signInProblem(e)) System.err.println("ghsetup: Not signed in. Run: ghsetup auth login")
+        exitCodeFor(e)
     }
 }
 

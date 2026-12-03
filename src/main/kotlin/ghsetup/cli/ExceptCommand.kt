@@ -15,13 +15,24 @@ import ghsetup.config.Yaml
 import ghsetup.engine.Discovery
 import ghsetup.engine.RepoFileWriter
 import ghsetup.engine.WriteOutcome
+import ghsetup.areas.Area
+import ghsetup.areas.AreaContext
+import ghsetup.areas.Areas
+import ghsetup.areas.OrgInfo
+import ghsetup.areas.RepoInfo
+import ghsetup.areas.Scope
 import ghsetup.gh.GhClient
+import ghsetup.gh.Json
+import ghsetup.gh.ProcessExecutor
+import ghsetup.model.DiffOptions
+import java.nio.file.Path
 
 /** Applies `key.path=value` sets and removals to a repo's exceptions. Validates the result. */
 @Suppress("UNCHECKED_CAST")
 fun updateExceptions(
     current: RepoExceptions?, sets: List<String>, removes: List<String>,
     profile: String?, clearProfile: Boolean, standard: Standard,
+    org: String = standard.orgs.keys.first(), areas: List<Area> = Areas.all(),
 ): RepoExceptions {
     val root = deepCopy(current?.sections ?: emptyMap()).toMutableMap()
     for (s in sets) {
@@ -45,7 +56,31 @@ fun updateExceptions(
         else -> current?.profile
     }
     val out = RepoExceptions(p, root, Discovery.EXCEPTIONS_PATH)
-    return RepoExceptions.parse(out.toYaml(), Discovery.EXCEPTIONS_PATH) // validates keys
+    val parsed = RepoExceptions.parse(out.toYaml(), Discovery.EXCEPTIONS_PATH) // validates top-level keys
+    dryRun(standard.desiredForRepo(org, parsed), areas.filter { it.scope == Scope.REPO && it.key in parsed.sections })
+    return parsed
+}
+
+private object NoGh : ProcessExecutor {
+    override fun run(cmd: List<String>, stdin: String?, cwd: Path?) = error("no GitHub calls while validating")
+    override fun runInteractive(cmd: List<String>) = error("no GitHub calls while validating")
+}
+
+/** Runs each area's (pure) diff against empty live state, so nested key typos and wrong value types fail now, not in later plans. */
+private fun dryRun(desired: Map<String, Any?>, areas: List<Area>) {
+    val ctx = AreaContext(GhClient(Path.of("gh"), NoGh), OrgInfo("org", "team"),
+        RepoInfo("org", "repo", false, false, "develop", false, ""))
+    for (a in areas) {
+        try {
+            a.diff(ctx, desired[a.key], Json.createObjectNode(), DiffOptions())
+        } catch (e: ConfigException) {
+            throw e
+        } catch (e: ClassCastException) {
+            throw ConfigException("except: ${a.key}: a value has the wrong type (${e.message}); quote strings, e.g. '2024'")
+        } catch (_: RuntimeException) {
+            // a diff that needs real live state; key and type checks above it already ran
+        }
+    }
 }
 
 @Suppress("UNCHECKED_CAST")
@@ -69,7 +104,7 @@ fun recordExceptions(
     standard.org(org)
     val info = Discovery.repos(gh, org, repo).singleOrNull() ?: throw ConfigException("repo $org/$repo not found on GitHub")
     val current = Discovery.exceptions(gh, info).exceptions
-    val next = updateExceptions(current, sets, removes, profile, clearProfile, standard)
+    val next = updateExceptions(current, sets, removes, profile, clearProfile, standard, org)
     if (current != null && next.profile == current.profile && next.sections == current.sections ||
         current == null && next.profile == null && next.sections.isEmpty()) {
         return ExceptOutcome(false, next.toYaml(), null)

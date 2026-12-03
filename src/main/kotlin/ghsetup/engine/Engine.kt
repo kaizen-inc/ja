@@ -48,7 +48,7 @@ class Engine(private val gh: GhClient, private val standard: Standard, private v
                 val repoChanges = try {
                     val src = Discovery.exceptions(gh, repo)
                     val desired = standard.desiredForRepo(org, src.exceptions)
-                    val ctx = AreaContext(gh, info, repo)
+                    val ctx = AreaContext(gh, info, repo, (desired["settings"] as? Map<*, *>)?.get("default_branch") as? String)
                     contexts[target] = ctx
                     val excepted = src.exceptions?.sections?.keys.orEmpty()
                     active.filter { it.scope == Scope.REPO && it.key in desired }.flatMap { area ->
@@ -61,6 +61,15 @@ class Engine(private val gh: GhClient, private val standard: Standard, private v
                 } catch (e: ConfigException) {
                     val msg = e.message.orEmpty()
                     skipped += Skipped(target, if (msg.startsWith(Discovery.EXCEPTIONS_PATH)) msg else "config error: $msg")
+                    contexts.remove(target)
+                    continue
+                } catch (e: GhApiException) {
+                    skipped += Skipped(target, "read failed: ${e.message}")
+                    contexts.remove(target)
+                    continue
+                } catch (e: RuntimeException) {
+                    // e.g. a wrong-typed value in .github/ghsetup.yml reaching an area's diff
+                    skipped += Skipped(target, "config error: ${e.message ?: e.toString()}")
                     contexts.remove(target)
                     continue
                 }
@@ -84,11 +93,12 @@ class Engine(private val gh: GhClient, private val standard: Standard, private v
                 changes.mapTo(results) { ApplyResult(it, false, "no context for $target/$areaKey; re-run plan") }
                 continue
             }
-            results += try {
-                area.apply(ctx, changes)
+            fun isolated(batch: List<Change>) = try {
+                area.apply(ctx, batch)
             } catch (e: Exception) {
-                changes.map { ApplyResult(it, false, e.message ?: e.toString()) }
+                batch.map { ApplyResult(it, false, e.message ?: e.toString()) }
             }
+            results += if (area.applyAsBatch) isolated(changes) else changes.flatMap { isolated(listOf(it)) }
         }
         return results
     }
@@ -108,13 +118,14 @@ class Engine(private val gh: GhClient, private val standard: Standard, private v
     }
 
     private fun checkScopes(orgs: List<String>) {
+        val have = gh.scopes() // also proves the bundled gh is signed in, before any other read
         val keys = HashSet<String>()
         keys += standard.repo.keys
         standard.profiles.values.forEach { keys += it.keys }
         orgs.forEach { o -> keys += standard.org(o).orgSections.keys; keys += standard.org(o).repoDefaults.keys }
         val needed = areas.filter { it.key in keys }.flatMap { it.requiredScopes }.toSet()
         if (needed.isEmpty()) return
-        val missing = needed - gh.scopes()
+        val missing = needed - have
         if (missing.isNotEmpty()) throw ScopeException(missing)
     }
 }

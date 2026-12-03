@@ -32,6 +32,16 @@ class ExceptCommandTest {
         assertEquals(mapOf("labels" to emptyList<Any>()), upd(cur, removes = listOf("settings.allow_merge_commit")).sections)
     }
 
+    @Test fun `typo in a nested key is refused before any PR`() {
+        assertFailsWith<ConfigException> { upd(sets = listOf("settings.allow_merge_comit=true")) }
+    }
+
+    @Test fun `wrong value type is refused before any PR`() {
+        assertFailsWith<ConfigException> { upd(sets = listOf("settings.default_branch=2024")) }
+        assertFailsWith<ConfigException> { upd(sets = listOf("security.vulnerability_alerts=yesplease")) }
+        assertEquals("2024", (upd(sets = listOf("settings.default_branch='2024'")).sections["settings"] as Map<*, *>)["default_branch"])
+    }
+
     @Test fun `unknown area key is a config error`() {
         assertFailsWith<ConfigException> { upd(sets = listOf("setings.x=1")) }
     }

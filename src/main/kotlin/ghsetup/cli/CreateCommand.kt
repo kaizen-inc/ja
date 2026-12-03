@@ -61,7 +61,9 @@ fun createFromFolder(
     val exceptions = opts.profile?.let { RepoExceptions(it, emptyMap(), Discovery.EXCEPTIONS_PATH) }
     val desired = standard.desiredForRepo(org, exceptions) // also rejects an unknown profile
     if (git.isRepo()) git.remoteUrl()?.let { throw ConfigException("already connected to $it; use plan/apply") }
-    if (gh.getOrNull("repos/$org/$name") != null) throw ConfigException("$org/$name already exists on GitHub; use plan/apply --repo $name")
+    // An existing but empty repo is the one a failed earlier `create` made: resume onto it.
+    val existing = gh.getOrNull("repos/$org/$name")?.let { Discovery.toRepoInfo(gh, org, it) }
+    if (existing != null && !existing.empty) throw ConfigException("$org/$name already exists on GitHub; use plan/apply --repo $name")
 
     // 1. local repo and missing standard files (never overwrite)
     if (!git.isRepo()) git.init("develop")
@@ -85,11 +87,15 @@ fun createFromFolder(
     git.branch("develop")
 
     // 3. GitHub repo, then push develop first so it becomes the default branch
-    val r = gh.run(listOf("repo", "create", "$org/$name", if (opts.public) "--public" else "--private"))
-    if (r.exitCode != 0) throw ConfigException("gh repo create failed: ${r.stderr.trim()}")
-    git.addRemote("origin", remoteUrlFor(org, name))
+    if (existing == null) {
+        val r = gh.run(listOf("repo", "create", "$org/$name", if (opts.public) "--public" else "--private"))
+        if (r.exitCode != 0) throw ConfigException("gh repo create failed: ${r.stderr.trim()}")
+    }
+    // Push to the URL first and add `origin` only after it worked, so a failed push can be re-run.
+    val url = remoteUrlFor(org, name)
     val branches = asList(desired["branches"], "branches").map { it.toString() }.filter { it != "develop" }
-    git.push("origin", listOf("develop") + branches.map { "develop:refs/heads/$it" })
+    git.push(url, listOf("develop") + branches.map { "develop:refs/heads/$it" }, GitRunner.credentialArgs(gh.gh))
+    git.addRemote("origin", url)
 
     // 4. apply the rest of the standard, then verify with a fresh client
     val plan = Engine(gh, standard, areas).plan(Filter(org, name))

@@ -2,6 +2,7 @@ package ghsetup.areas
 
 import ghsetup.config.ConfigException
 import ghsetup.gh.Json
+import ghsetup.gh.ProcResult
 import ghsetup.model.ChangeKind.*
 import ghsetup.model.DiffOptions
 import ghsetup.testing.FakeGh
@@ -59,6 +60,20 @@ class LabelsAreaTest {
         assertEquals(listOf("PATCH repos/acme/api/labels/bug", "POST repos/acme/api/labels", "DELETE repos/acme/api/labels/wontfix"), gh.writes)
         val patch = Json.readTree(gh.callsTo("PATCH repos/acme/api/labels/bug").single().stdin)
         assertEquals("defect", patch["new_name"].asText()); assertEquals("00ff00", patch["color"].asText())
+    }
+
+    @Test fun `one failing label does not stop the others or fail the ones that worked`() {
+        val gh = FakeGh().on("POST repos/acme/api/labels") { c ->
+            if (c.stdin!!.contains("\"two\"")) ProcResult(1, "", "gh: Validation Failed (HTTP 422)") else ProcResult(0, "{}", "")
+        }
+        val c2 = TestCtx.repo(gh = gh.client)
+        val want = listOf("one", "two", "three").map { mapOf("name" to it, "color" to "000000") } + listOf(mapOf("name" to "bug"), mapOf("name" to "wontfix"))
+        val plan = ghsetup.model.Plan(a.diff(c2, want, live, DiffOptions()), emptyList()).also { it.contexts = mapOf(c2.target to c2) }
+        val std = ghsetup.config.StandardLoader.parse("repo: {}\norgs: {acme: {}}", "t")
+        val r = ghsetup.engine.Engine(gh.client, std, listOf(a)).apply(plan)
+        assertEquals(listOf(true, false, true), r.map { it.ok })
+        assertEquals(3, gh.callsTo("POST repos/acme/api/labels").size)
+        assertContains(r[1].error!!, "Validation Failed")
     }
 
     @Test fun `round trip`() = assertRoundTrip(a, ctx, live)

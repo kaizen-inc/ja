@@ -129,6 +129,29 @@ class CreateCommandTest {
         assertEquals(1, e.gh.callsTo("RUN repo create acme/notely --public").size)
     }
 
+    @Test fun `git push uses the bundled gh as credential helper`() {
+        assertEquals(listOf("-c", "credential.helper=", "-c", "credential.helper=!'C:/tools/gh.exe' auth git-credential"),
+            GitRunner.credentialArgs(Path.of("C:\\tools\\gh.exe")))
+    }
+
+    @Test fun `a failed push leaves no origin so create can be re-run`(@TempDir d: Path) {
+        val e = Env(d)
+        val ex = assertFailsWith<ghsetup.gh.GitException> {
+            createFromFolder(e.dir, CreateOptions(org = "acme", yes = true), e.gh.client, e.git, std, emptyList(), { _, _ -> d.resolve("nope.git").toString() })
+        }
+        assertTrue(ex.message!!.contains("push"))
+        assertEquals(null, e.git.remoteUrl())
+    }
+
+    @Test fun `re-run after a failed push resumes on the empty GitHub repo`(@TempDir d: Path) {
+        val e = Env(d)
+        e.gh.on("GET repos/acme/notely") { ProcResult(0, """{"name":"notely","private":true,"archived":false,"default_branch":"main","size":0,"node_id":"N"}""", "") }
+            .get("repos/acme/notely/branches?per_page=1", "[]")
+        assertIs<CreateOutcome.Done>(e.run(CreateOptions(org = "acme", yes = true)))
+        assertTrue(e.gh.callsTo("RUN repo create acme/notely --private").isEmpty())
+        assertEquals(setOf("develop", "stable"), e.remoteBranches())
+    }
+
     @Test fun `unknown profile is refused before touching the folder`(@TempDir d: Path) {
         val e = Env(d)
         assertFailsWith<ConfigException> { e.run(CreateOptions(org = "acme", profile = "nope", yes = true)) }

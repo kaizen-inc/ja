@@ -98,5 +98,18 @@ class FilesAreaTest {
 
     private fun asNamedListOfPaths(v: Any?) = (v as List<*>).map { (it as Map<*, *>)["path"] }
 
+    @Test fun `default_branch placeholder uses the branch the standard sets`() {
+        val c = a.diff(TestCtx.repo(defaultBranch = "main", targetDefault = "develop"), listOf(item), live(), DiffOptions()).single()
+        assertEquals("Hello acme/api on develop by me\n", (c.after as Map<*, *>)["content"])
+    }
+
+    @Test fun `PR base is the repo's current default branch, re-read at write time`() {
+        val gh = FakeGh().get("repos/acme/api", """{"default_branch":"develop"}""")
+            .get("repos/acme/api/git/ref/heads/develop", """{"object":{"sha":"D"}}""")
+            .on("POST repos/acme/api/pulls") { ProcResult(0, """{"number":2,"html_url":"u"}""", "") }
+        RepoFileWriter.write(gh.client, TestCtx.repo(defaultBranch = "main").r, "ghsetup/standard-files", mapOf("a" to "x"), "m", "t", "b")
+        assertEquals("develop", Json.readTree(gh.callsTo("POST repos/acme/api/pulls").single().stdin)["base"].asText())
+    }
+
     @Test fun `toConfig is null`() = assertNull(a.toConfig(ctx, json("{}")))
 }

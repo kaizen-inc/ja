@@ -75,5 +75,27 @@ class BranchProtectionAreaTest {
         assertEquals(true, n["protection"]["main"]["enforce_admins"].asBoolean())
     }
 
+    @Test fun `PUT keeps protection settings ghsetup does not manage`() {
+        val gh = FakeGh()
+            .paged("repos/acme/api/branches?per_page=100", """{"name":"develop","protected":true}""")
+            .get("repos/acme/api/branches/develop/protection", """{"required_status_checks":{"strict":false,"contexts":["old"]},
+                "enforce_admins":{"enabled":false},"required_linear_history":{"enabled":false},"allow_force_pushes":{"enabled":false},
+                "allow_deletions":{"enabled":false},"required_conversation_resolution":{"enabled":true},"lock_branch":{"enabled":false},
+                "block_creations":{"enabled":true},
+                "required_pull_request_reviews":{"required_approving_review_count":1,"require_last_push_approval":true,
+                  "bypass_pull_request_allowances":{"users":[{"login":"bot"}],"teams":[{"slug":"leads"}],"apps":[]}}}""")
+        val ctx = TestCtx.repo(defaultBranch = "develop", gh = gh.client)
+        val want = mapOf("develop" to mapOf("required_status_checks" to listOf("verify"), "required_approving_review_count" to 1))
+        val c = a.diff(ctx, want, a.read(ctx), DiffOptions())
+        assertEquals(listOf(UPDATE), c.map { it.kind })
+        a.apply(ctx, c)
+        val body = Json.readTree(gh.callsTo("PUT repos/acme/api/branches/develop/protection").single().stdin)
+        assertEquals(true, body["required_conversation_resolution"].asBoolean())
+        assertEquals(true, body["block_creations"].asBoolean())
+        assertEquals(true, body["required_pull_request_reviews"]["require_last_push_approval"].asBoolean())
+        assertEquals("bot", body["required_pull_request_reviews"]["bypass_pull_request_allowances"]["users"][0].asText())
+        assertEquals("leads", body["required_pull_request_reviews"]["bypass_pull_request_allowances"]["teams"][0].asText())
+    }
+
     @Test fun `round trip`() = assertRoundTrip(a, ctx, live)
 }

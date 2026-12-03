@@ -51,5 +51,14 @@ class GitRunner(private val exec: ProcessExecutor, val dir: Path) {
 
     fun addRemote(name: String, url: String) { git("remote", "add", name, url) }
 
-    fun push(remote: String, refs: List<String>) { git(*(listOf("push", remote) + refs).toTypedArray()) }
+    /** Pushes with [credentials] git options (see [credentialArgs]) ahead of the push command. */
+    fun push(remote: String, refs: List<String>, credentials: List<String> = emptyList()) {
+        git(*(credentials + listOf("push", remote) + refs).toTypedArray())
+    }
+
+    companion object {
+        /** git options that make the bundled gh the only credential helper, so a push uses ghsetup's sign-in. */
+        fun credentialArgs(gh: Path): List<String> =
+            listOf("-c", "credential.helper=", "-c", "credential.helper=!'${gh.toString().replace('\\', '/')}' auth git-credential")
+    }
 }
