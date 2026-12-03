@@ -58,7 +58,7 @@ class Ghsetup : CliktCommand(name = "ghsetup") {
 }
 
 fun buildCli() = Ghsetup().subcommands(
-    AuthCommand(), PlanCommand(), ApplyCommand(), VerifyCommand(),
+    AuthCommand(), PlanCommand(), ApplyCommand(), VerifyCommand(), ghsetup.cli.ImportCommand(),
 )
 
 /** Runs the CLI and returns the exit code (see the design's exit-code table). */
