@@ -8,5 +8,7 @@ object Areas {
         RepoSettingsArea(),
         BranchProtectionArea(),
         LabelsArea(),
+        ActionsArea(),
+        SecurityArea(),
     )
 }
