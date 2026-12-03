@@ -9,6 +9,13 @@ repo:
   branches: [develop, stable]
   settings:
     default_branch: develop
+  files:
+    - {path: .github/pull_request_template.md, template: .github/pull_request_template.md}
+    - {path: .github/ISSUE_TEMPLATE/bug_report.md, template: .github/ISSUE_TEMPLATE/bug_report.md}
+    - {path: .github/ISSUE_TEMPLATE/feature_request.md, template: .github/ISSUE_TEMPLATE/feature_request.md}
+    - {path: .github/dependabot.yml, template: .github/dependabot.yml}
+    # CODEOWNERS is available (template CODEOWNERS, vars: {owners: "@<org>/<team>"}) but not enabled
+    # until the owning team is confirmed at import review.
 
 profiles:
   # kaizen apps (matches the app-ci owner's checklist)

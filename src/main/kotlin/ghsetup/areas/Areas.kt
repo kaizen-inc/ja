@@ -17,5 +17,6 @@ object Areas {
         VariablesArea.repo(),
         SecurityArea(),
         PagesArea(),
+        FilesArea(),
     )
 }
