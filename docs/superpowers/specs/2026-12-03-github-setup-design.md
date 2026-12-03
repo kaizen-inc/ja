@@ -1,4 +1,4 @@
-# GitHub Setup Tool (`ghsetup`) — Design
+# GitHub Setup Tool (`ja`) — Design
 
 Date: 2026-12-03
 Status: Draft v3, awaiting approval
@@ -16,7 +16,7 @@ and serves two jobs:
 
 Two pieces, in two repos:
 
-- **`ghsetup` app** (this folder, `D:\Git\kaizen-inc\ja`): a Kotlin CLI that ships its own `gh` and has
+- **`ja` app** (this folder, `D:\Git\kaizen-inc\ja`): a Kotlin CLI that ships its own `gh` and has
   the **kaizen-inc standard built in**. It runs on any machine with Java and git.
 - **`github-setup` skill** (in `D:\Git\kaizen-inc\skills`, plugin `app-workflow`): tells the agent how to
   get and run the app, and how to talk the user through plans, exceptions and secrets.
@@ -26,8 +26,8 @@ The user never edits YAML. They tell the agent what they want; the app writes an
 ## Goals
 
 - The standard lives in the app (`standard.yml` resource) and is versioned with it.
-- A repo deviates only through `.github/ghsetup.yml` in that repo, written by the app
-  (`ghsetup except`), never by hand.
+- A repo deviates only through `.github/ja.yml` in that repo, written by the app
+  (`ja except`), never by hand.
 - `plan` shows a per-repo, per-area diff; `apply` changes only what differs; `verify` confirms.
 - Covers: org settings, teams & permissions, branches, repo settings, branch protection, labels,
   Actions settings, secrets & variables, Dependabot / security, Pages, project boards, standard files.
@@ -39,7 +39,7 @@ The user never edits YAML. They tell the agent what they want; the app writes an
 
 - Bundling Java or git (both assumed installed).
 - CI or scheduled runs (CLI stays scriptable for later).
-- Managing repo content beyond the standard files and `.github/ghsetup.yml`.
+- Managing repo content beyond the standard files and `.github/ja.yml`.
 - Billing, SSO/SAML, enterprise settings, GitHub App installs, migrating/renaming repos.
 - Changing the `app-ci` skill (it may later point its owner's checklist at `github-setup`; separate change).
 
@@ -62,7 +62,7 @@ The user never edits YAML. They tell the agent what they want; the app writes an
   **org-level secrets don't reach private repos**. Branch protection → `UNSUPPORTED (plan: free)` on private
   repos; secrets are set per repo.
 - **Auth**: bundled gh shares the standard gh config dir, so an existing login (`IncKaizen`, scopes
-  `admin:org repo workflow gist`) is reused; fresh machine → `ghsetup auth login`. Scope check up front;
+  `admin:org repo workflow gist`) is reused; fresh machine → `ja auth login`. Scope check up front;
   projects need `project`.
 - **Build**: Windows, Java 21, Gradle 8.8 present; bytecode target 17.
 - **Skills repo rules** (`docs/contributing.md`): skill folder self-contained; name = folder; description
@@ -81,7 +81,7 @@ The user never edits YAML. They tell the agent what they want; the app writes an
 | Implementation | own CLI + config / Terraform / safe-settings app | own CLI (agent-driven, Free-plan tolerant) |
 | Language & gh | Python + system gh / **Kotlin + bundled gh** | Kotlin + bundled gh (user) |
 | Packaging | **JVM app + bundled gh** / jlink runtime / GraalVM or Kotlin Native | JVM app; Java assumed (user) |
-| Where the standard lives | **built into the app** / in the skill folder / separate config repo | built in (user); per-repo exceptions in `.github/ghsetup.yml` |
+| Where the standard lives | **built into the app** / in the skill folder / separate config repo | built in (user); per-repo exceptions in `.github/ja.yml` |
 | Who writes exception files | user by hand / **the app via `except`** | the app (user) |
 | `create` starting point | empty remote repo / **local folder, pushed** | local folder (user) |
 
@@ -92,7 +92,7 @@ The user never edits YAML. They tell the agent what they want; the app writes an
 ```yaml
 repo:            # baseline for every in-scope repo (repo-scope area keys)
   ...
-profiles:        # optional named bundles a repo opts into via ghsetup.yml `profile:`
+profiles:        # optional named bundles a repo opts into via ja.yml `profile:`
   app: { ... }
 orgs:
   kaizen-inc:
@@ -104,7 +104,7 @@ orgs:
 ```
 
 Merge order per repo: `repo` → `orgs.<org>.repo_defaults` → `profiles.<profile>` → repo's
-`.github/ghsetup.yml` (minus its `profile` key). Maps merge deeply; lists replace unless `{merge: [...]}`
+`.github/ja.yml` (minus its `profile` key). Maps merge deeply; lists replace unless `{merge: [...]}`
 (append, replacing same-`name` items). An absent area key means "not managed".
 
 Initial content (my call, refined by `import`):
@@ -116,13 +116,13 @@ Initial content (my call, refined by `import`):
 
 `--standard <file>` replaces the built-in standard for a run (development and testing only).
 
-### Per-repo exceptions (`.github/ghsetup.yml`)
+### Per-repo exceptions (`.github/ja.yml`)
 
 - Optional; most repos don't have one. Keys: repo-scope area keys plus `profile`.
-- Read from the default branch. If an open PR from `ghsetup/exceptions` exists, its version is used instead,
+- Read from the default branch. If an open PR from `ja/exceptions` exists, its version is used instead,
   and every change it affects is annotated `pending PR #n`, so recording an exception takes effect at once in
   plans rather than reporting the same drift until merge.
-- Written only by `ghsetup except` (and by `create --profile`).
+- Written only by `ja except` (and by `create --profile`).
 
 ### Areas
 
@@ -153,7 +153,7 @@ everything else. Area contract: `read`, pure `diff`, `apply`, `toConfig` (for im
 - `apply [same] --yes` — refuses without `--yes`.
 - `verify [filters]` — fresh re-read; exit 1 if anything still differs.
 - `except <org>/<repo> key.path=value… [--remove key.path…] [--profile P]` — merges into the repo's
-  `.github/ghsetup.yml` (values parsed as YAML scalars, keys validated), writes it via the shared PR writer,
+  `.github/ja.yml` (values parsed as YAML scalars, keys validated), writes it via the shared PR writer,
   prints the PR URL.
 - `create [dir] [--org kaizen-inc] [--name N] [--public] [--profile P] [--yes]` — local-folder flow below.
 - `import <org> [--repo R]` — reads live state and writes `out/import/<org>/proposed-standard.yml` (shared
@@ -171,7 +171,7 @@ Given `dir` (default: current directory), name default = folder name, org defaul
    repo name free on GitHub (else exit 2).
 2. `git init -b develop` if not a git repo.
 3. Write standard files from `templates/` that are **missing** locally (never overwrite); write
-   `.github/ghsetup.yml` with `profile: P` if `--profile`.
+   `.github/ja.yml` with `profile: P` if `--profile`.
 4. If there are uncommitted changes (including the files just written): without `--yes`, print the list and
    exit 2 (`needs confirmation`); with `--yes`, commit them as `chore: initial commit` (no commits yet) or
    `chore: add standard repository files`.
@@ -183,21 +183,21 @@ Given `dir` (default: current directory), name default = folder name, org defaul
 
 ### Distribution
 
-- Gradle `application` plugin → `ghsetup-<ver>.tgz` (one universal archive) containing `bin/ghsetup[.bat]`,
+- Gradle `application` plugin → `ja-<ver>.tgz` (one universal archive) containing `bin/ja[.bat]`,
   `lib/*.jar`, `gh/{windows-amd64,darwin-amd64,darwin-arm64,linux-amd64}/gh[.exe]` (0755), `gh/LICENSE`.
   Windows 10+ `tar` reads `.tgz`, so one format works everywhere.
 - `fetchGh` Gradle task: pinned `ghVersion`, downloads from cli/cli releases, verifies against
   `gh_<ver>_checksums.txt`.
-- Released as a GitHub Release of the app's repo with `ghsetup-<ver>.tgz` and `ghsetup-<ver>.tgz.sha256`.
+- Released as a GitHub Release of the app's repo with `ja-<ver>.tgz` and `ja-<ver>.tgz.sha256`.
 - The app repo is **public** (it holds no secrets) so the skill downloads the release without credentials.
 
 ### Skill (`plugins/app-workflow/skills/github-setup/`)
 
-- `SKILL.md` + `scripts/ghsetup.mjs`.
-- `node scripts/ghsetup.mjs <args>`: ensures the pinned app version is installed under
-  `~/.kaizen/ghsetup/<ver>/` (download release `.tgz`, check sha256, `tar -xzf`), checks `java -version` ≥ 17
-  and `git --version`, then runs `bin/ghsetup[.bat] <args>` with inherited stdio and exit code.
-  Env `GHSETUP_HOME` points it at a local build instead (development).
+- `SKILL.md` + `scripts/ja.mjs`.
+- `node scripts/ja.mjs <args>`: ensures the pinned app version is installed under
+  `~/.kaizen/ja/<ver>/` (download release `.tgz`, check sha256, `tar -xzf`), checks `java -version` ≥ 17
+  and `git --version`, then runs `bin/ja[.bat] <args>` with inherited stdio and exit code.
+  Env `JA_HOME` points it at a local build instead (development).
 - Flows the skill teaches: auth check; new repo from a folder (show the files to be committed, ask, then
   `create --yes`); drift check & fix (plan → plain summary → approval → apply → verify); deliberate deviations
   (`except`); outliers on first org run (per outlier: fix or `except`); secrets (ask the user, pass only as env
@@ -209,7 +209,7 @@ Given `dir` (default: current directory), name default = folder name, org defaul
 
 - Per-change isolation; failures listed with the API message.
 - 403/404 from plan limits → `UNSUPPORTED`.
-- Missing scope → stop before writes with the exact `ghsetup auth refresh -s …`.
+- Missing scope → stop before writes with the exact `ja auth refresh -s …`.
 - Missing Java/git → the skill's wrapper says what to install.
 
 ### Testing
@@ -231,12 +231,12 @@ Given `dir` (default: current directory), name default = folder name, org defaul
 
 - Skill goes into the existing **`app-workflow`** plugin (the validator only knows that plugin; a separate
   plugin needs validator changes).
-- App GitHub repo: **public `kaizen-inc/ghsetup`** (folder stays `ja`), so release downloads need no token.
-- App installs to `~/.kaizen/ghsetup/<ver>/`; the skill pins the app version.
+- App GitHub repo: **public `kaizen-inc/ja`** (folder stays `ja`), so release downloads need no token.
+- App installs to `~/.kaizen/ja/<ver>/`; the skill pins the app version.
 - Built-in standard starts with `branches: [develop, stable]`, default branch `develop`, plus import results;
   an **`app` profile** adds `testing`, `verify` protection on `develop` and `PROMOTE_TOKEN`.
 - `create` defaults: org `kaizen-inc`, name = folder name, private.
-- Exceptions use PR branch `ghsetup/exceptions`; standard files use `ghsetup/standard-files`.
+- Exceptions use PR branch `ja/exceptions`; standard files use `ja/standard-files`.
 - Archived repos skipped; report-don't-delete; secrets from env at apply; runs as `IncKaizen`.
 
 ## Left to the builder
