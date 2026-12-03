@@ -29,14 +29,14 @@ java {
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
 application {
-    mainClass.set("ghsetup.MainKt")
-    applicationName = "ghsetup"
+    mainClass.set("ja.MainKt")
+    applicationName = "ja"
 }
 
 tasks.processResources {
     inputs.property("appVersion", project.version.toString())
     inputs.property("ghVersion", ghVersion)
-    filesMatching("ghsetup-version.properties") {
+    filesMatching("ja-version.properties") {
         expand("appVersion" to project.version.toString(), "ghVersion" to ghVersion)
     }
 }
@@ -149,5 +149,5 @@ tasks.named<JavaExec>("run") {
         else -> "linux-amd64"
     }
     val exe = if (platform.startsWith("windows")) "gh.exe" else "gh"
-    environment("GHSETUP_GH", ghBundle.get().file("gh/$platform/$exe").asFile.path)
+    environment("JA_GH", ghBundle.get().file("gh/$platform/$exe").asFile.path)
 }

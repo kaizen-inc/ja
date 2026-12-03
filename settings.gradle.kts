@@ -1,1 +1,1 @@
-rootProject.name = "ghsetup"
+rootProject.name = "ja"

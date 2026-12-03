@@ -1,8 +1,8 @@
-# The kaizen-inc GitHub standard, built into ghsetup.
-# Refined from `ghsetup import`; change it by PR to this repo and release a new ghsetup version.
-# A repo deviates only through its own .github/ghsetup.yml, written by `ghsetup except`.
+# The kaizen-inc GitHub standard, built into ja.
+# Refined from `ja import`; change it by PR to this repo and release a new ja version.
+# A repo deviates only through its own .github/ja.yml, written by `ja except`.
 #
-# Merge order for a repo: repo -> orgs.<org>.repo_defaults -> profiles.<profile> -> .github/ghsetup.yml
+# Merge order for a repo: repo -> orgs.<org>.repo_defaults -> profiles.<profile> -> .github/ja.yml
 # An area key that is absent is not managed.
 
 repo:
