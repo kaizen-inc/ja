@@ -5,6 +5,8 @@ import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.core.main
+import com.github.ajalt.clikt.core.subcommands
+import ghsetup.cli.AuthCommand
 import com.github.ajalt.clikt.parameters.options.flag
 import ghsetup.gh.GhLocator
 import com.github.ajalt.clikt.parameters.options.option
@@ -43,4 +45,4 @@ class Ghsetup : CliktCommand(name = "ghsetup") {
     }
 }
 
-fun main(args: Array<String>) = Ghsetup().main(args)
+fun main(args: Array<String>) = Ghsetup().subcommands(AuthCommand()).main(args)
