@@ -4,7 +4,18 @@ import com.github.ajalt.clikt.core.CliktCommand
 import com.github.ajalt.clikt.core.Context
 import com.github.ajalt.clikt.core.PrintHelpMessage
 import com.github.ajalt.clikt.core.ProgramResult
-import com.github.ajalt.clikt.core.main
+import com.github.ajalt.clikt.core.CliktError
+import com.github.ajalt.clikt.core.parse
+import com.github.ajalt.clikt.core.findOrSetObject
+import com.github.ajalt.clikt.core.UsageError
+import ghsetup.cli.ApplyCommand
+import ghsetup.cli.PlanCommand
+import ghsetup.cli.VerifyCommand
+import ghsetup.config.ConfigException
+import ghsetup.gh.GhNotFoundException
+import ghsetup.gh.GitException
+import ghsetup.gh.ScopeException
+import kotlin.system.exitProcess
 import com.github.ajalt.clikt.core.subcommands
 import ghsetup.cli.AuthCommand
 import com.github.ajalt.clikt.parameters.options.flag
@@ -32,6 +43,7 @@ class Ghsetup : CliktCommand(name = "ghsetup") {
     val version: Boolean by option("--version", help = "Show ghsetup and bundled gh versions").flag()
 
     override fun run() {
+        currentContext.findOrSetObject { ghsetup.cli.RootOptions(standardFile) }
         if (version) {
             echo("ghsetup ${AppVersion.app}")
             val gh = GhLocator.locate(GhLocator.appHome())
@@ -45,4 +57,32 @@ class Ghsetup : CliktCommand(name = "ghsetup") {
     }
 }
 
-fun main(args: Array<String>) = Ghsetup().subcommands(AuthCommand()).main(args)
+fun buildCli() = Ghsetup().subcommands(
+    AuthCommand(), PlanCommand(), ApplyCommand(), VerifyCommand(),
+)
+
+/** Runs the CLI and returns the exit code (see the design's exit-code table). */
+fun runCli(args: Array<String>): Int {
+    val cli = buildCli()
+    return try {
+        cli.parse(args)
+        0
+    } catch (e: CliktError) {
+        cli.echoFormattedHelp(e)
+        if (e is UsageError) 2 else e.statusCode
+    } catch (e: ScopeException) {
+        val s = e.missing.sorted().joinToString(",")
+        System.err.println("ghsetup: Missing token scopes: $s. Run: ghsetup auth refresh -s $s")
+        3
+    } catch (e: ConfigException) {
+        System.err.println("ghsetup: ${e.message}"); 2
+    } catch (e: GhNotFoundException) {
+        System.err.println("ghsetup: ${e.message}"); 2
+    } catch (e: GitException) {
+        System.err.println("ghsetup: ${e.message}"); 2
+    }
+}
+
+fun main(args: Array<String>) {
+    exitProcess(runCli(args))
+}
