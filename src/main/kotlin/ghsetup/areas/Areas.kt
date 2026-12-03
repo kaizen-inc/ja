@@ -7,6 +7,7 @@ object Areas {
         TeamsArea(),
         SecretsArea.org(),
         VariablesArea.org(),
+        ProjectsArea(),
         BranchesArea(),
         RepoSettingsArea(),
         BranchProtectionArea(),
