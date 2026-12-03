@@ -2,5 +2,8 @@ package ghsetup.areas
 
 /** Every area, in apply order. */
 object Areas {
-    fun all(): List<Area> = listOf()
+    fun all(): List<Area> = listOf(
+        OrgSettingsArea(),
+        RepoSettingsArea(),
+    )
 }
